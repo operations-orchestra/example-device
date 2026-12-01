@@ -220,11 +220,15 @@ def test_git_holds_only_an_example_without_keys(monkeypatch):
 
     REPO = Path(__file__).resolve().parent.parent
 
+    import shutil
     import subprocess
 
-    ignored = subprocess.run(["git", "check-ignore", "-q", "config/llm.yaml"], cwd=REPO)
-    tracked = subprocess.run(["git", "ls-files", "--error-unmatch", "config/llm.yaml"], cwd=REPO, capture_output=True)
-    assert ignored.returncode == 0 and tracked.returncode != 0         # the real profiles never enter git
+    # The git checks need a checkout. The Docker image has neither git nor .git
+    # (the .dockerignore keeps .git out), so there only the example is checked.
+    if shutil.which("git") and (REPO / ".git").exists():
+        ignored = subprocess.run(["git", "check-ignore", "-q", "config/llm.yaml"], cwd=REPO)
+        tracked = subprocess.run(["git", "ls-files", "--error-unmatch", "config/llm.yaml"], cwd=REPO, capture_output=True)
+        assert ignored.returncode == 0 and tracked.returncode != 0     # the real profiles never enter git
     example = REPO / "config" / "llm.example.yaml"
     data = yaml.safe_load(example.read_text())
     assert all("api_key" not in (s.get("options") or {}) for s in data["profiles"].values())
