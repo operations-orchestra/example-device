@@ -27,3 +27,6 @@ shiftlist/
 people.yaml
 people.overlay.yaml
 audit/
+
+# Private planning notes: never committed; see operations-orchestra/CLAUDE.md.
+planning/
