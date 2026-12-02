@@ -6,14 +6,17 @@ personal names in the text. Every person comes from a synthetic ``*.example.yaml
 (and its overlay); real directories are refused by name. It writes, under ``out_dir``:
 
   source/raw_text/records.jsonl   one RawRecord per line, in entry order
-  marks.jsonl                     the names inserted in each record, as audit marks (Q20)
+  marks.jsonl                     the names and phone numbers inserted in each record, as audit marks (Q20)
   source/shiftlist.example/       a synthetic shift list, in the anonymizer's format, saying who
                                   held each role when: 8-hour shifts and day-long postings (UTC)
 
 Names are inserted the ways people write them: full name, given or family name alone, login,
 e-mail, nickname, a typo, a possessive, at the start of a sentence. Most mentioned people are on
-shift when the record is written; some are not, as happens in a real logbook. Same Record and
-seed, same files.
+shift when the record is written; some are not, as happens in a real logbook. Some records also
+give a phone number (anonymizer step 17): Swiss and French international numbers, Swiss national
+ones, the ``0041`` prefix, or a short extension after a cue word. Its digits are random, so it is
+nobody's number; it is marked like a name. Phones draw from their own random stream, so a seed
+inserts the same names with or without them. Same Record and seed, same files.
 """
 from __future__ import annotations
 
@@ -46,6 +49,9 @@ INITIAL = ("{n} confirmed.", "{n} will follow up.")
 FORMS = (("full", 30), ("given", 15), ("family", 15), ("login", 5), ("email", 10),
          ("nickname", 10), ("typo", 15))
 OFF_SHIFT = 0.25            # share of mentions naming someone not on shift
+PHONE_RATE = 0.15           # share of records that give a phone number
+PHONE_SENTENCES = ("Reach me at {p}.", "Call {p} if it trips again.", "On call at {p} tonight.")
+EXTENSION_CUES = ("ext", "tel.", "phone:", "call", "mobile", "Tel")
 
 
 @dataclass(frozen=True)
@@ -172,6 +178,23 @@ def _mention(form: str, kind: str, rng: random.Random) -> str:
     return rng.choice(MID + INITIAL).format(n=form)
 
 
+def _d(rng: random.Random, n: int) -> str:
+    return "".join(str(rng.randrange(10)) for _ in range(n))
+
+
+def _phone(rng: random.Random) -> tuple[str, str]:
+    """A sentence giving a random phone number, and the number as written (its audit mark)."""
+    form = rng.choice(("ch", "ch0", "chbare", "ch00", "fr", "national", "slashed", "extension"))
+    a, b, c = _d(rng, 3), _d(rng, 2), _d(rng, 2)
+    if form == "extension":
+        number = _d(rng, 5)
+        return f"{rng.choice(EXTENSION_CUES)} {number}.", number
+    number = {"ch": f"+41 22 {a} {b} {c}", "ch0": f"+41 (0)22 {a} {b} {c}", "chbare": f"+4122{a}{b}{c}",
+              "ch00": f"0041 22 {a} {b} {c}", "fr": f"+33 4 50 {_d(rng, 2)} {b} {c}",
+              "national": f"022 {a} {b} {c}", "slashed": f"076/{a}.{b}.{c}"}[form]
+    return rng.choice(PHONE_SENTENCES).format(p=number), number
+
+
 def _entries(db: Path | str) -> tuple[dict[str, str], list[tuple[int, str, int, int, dict]]]:
     store = RecordStore.open(db)
     try:
@@ -185,13 +208,14 @@ def _entries(db: Path | str) -> tuple[dict[str, str], list[tuple[int, str, int, 
 
 def raw_records(db: Path | str, people: Path | str, overlay: Optional[Path | str] = None,
                 seed: Optional[int] = None) -> tuple[list[dict[str, Any]], list[list[str]], _Rota, int]:
-    """The raw records (as dicts), the names inserted in each, the rota, and the days it spans."""
+    """The raw records (as dicts), the names and phone numbers inserted in each, the rota, and the days it spans."""
     folk = _people(people, overlay)
     meta, entries = _entries(db)
     from utils import from_iso
     start = from_iso(meta["calendar_start"])
     rota = _Rota(folk, start)
     rng = random.Random(f"{meta['seed'] if seed is None else seed}:names")
+    phone_rng = random.Random(f"{meta['seed'] if seed is None else seed}:phones")
     records, marks = [], []
     for eid, source, t, known, payload in entries:
         author = rota.holder(payload["author_role"], known)
@@ -207,6 +231,11 @@ def raw_records(db: Path | str, people: Path | str, overlay: Optional[Path | str
             sentences.append(_mention(form, kind, rng))
             if form not in marked:
                 marked.append(form)
+        if phone_rng.random() < PHONE_RATE:
+            sentence, number = _phone(phone_rng)
+            sentences.append(sentence)
+            if number not in marked:
+                marked.append(number)
         records.append({"source": source, "native_id": str(eid), "t_event": t, "t_recorded": known,
                         "fields": {}, "text": " ".join([payload["text"], *sentences]),
                         "author": author_name, "parts": [], "attachments": []})
@@ -231,6 +260,7 @@ def write_raw(db: Path | str, out_dir: Path | str, people: Path | str, overlay: 
         json.dumps({"native_id": r["native_id"], "source": r["source"], "marked": m, "wrongly_replaced": []},
                    ensure_ascii=False) + "\n" for r, m in zip(records, marks)), encoding="utf-8")
     n_shifts = rota.write(shifts, days)
+    phones = sum(any(ch.isdigit() for ch in n) and "@" not in n for m in marks for n in m)
     return {"records": len(records), "records_path": str(path), "shiftlist": str(shifts),
             "marks": str(out / MARKS_FILE),
-            "shifts": n_shifts, "names": sum(map(len, marks))}
+            "shifts": n_shifts, "names": sum(map(len, marks)) - phones, "phones": phones}

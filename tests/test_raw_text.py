@@ -130,7 +130,8 @@ def test_one_marks_line_per_record_in_the_audit_format(raw):
     assert [(m["source"], m["native_id"]) for m in marks] == [(r["source"], r["native_id"]) for r in raw["records"]]
     assert all(set(m) == {"source", "native_id", "marked", "wrongly_replaced"} for m in marks)
     assert all(m["wrongly_replaced"] == [] for m in marks)
-    assert sum(len(m["marked"]) for m in marks) == raw["result"]["names"] > 0
+    assert sum(len(m["marked"]) for m in marks) == raw["result"]["names"] + raw["result"]["phones"]
+    assert raw["result"]["names"] > 0
 
 
 def test_every_mark_occurs_as_a_whole_word_in_the_raw_text(raw):
@@ -164,3 +165,49 @@ def test_the_mix_holds_the_cases_the_audit_must_see(tiny, people_files, tmp_path
                 f for p in _names().values()
                 for f in (f"{p['givenname']} {p['familyname']}", p["givenname"], p["familyname"], *p["logins"], "Mo")}}
     assert kinds == {"email", "nickname", "initial", "typo"}
+
+
+# --- anonymizer step 17, box 1: phone numbers inserted and written as audit marks (Q44, Q45) ---
+
+PHONE = re.compile(r"\+?[\d(][\d ()./-]*\d")
+
+
+def _phones(marked):
+    return [m for m in marked if any(c.isdigit() for c in m) and "@" not in m]
+
+
+def test_some_records_hold_phone_numbers_and_each_is_marked(raw):
+    marks = _marks(raw)
+    phones = [p for m in marks for p in _phones(m["marked"])]
+    assert phones and raw["result"]["phones"] == len(phones)
+    for m, r in zip(marks, raw["records"]):
+        for p in _phones(m["marked"]):
+            assert PHONE.fullmatch(p), p
+            assert re.search(rf"(?<![\w+]){re.escape(p)}(?!\w)", r["text"]), (p, r["text"])
+
+
+def test_the_phone_mix_holds_every_form_the_pattern_must_see(tiny, people_files):
+    """Over a few seeds: Swiss and French international, Swiss national, 00 prefix, an extension after a cue."""
+    from example_device.raw_text import raw_records
+    forms = set()
+    for seed in range(5):
+        records, marks, _, _ = raw_records(tiny["db"], *people_files, seed=seed)
+        for r, m in zip(records, marks):
+            for p in _phones(m):
+                forms |= {"+41" for _ in [p] if p.startswith("+41")} | {"+33" for _ in [p] if p.startswith("+33")}
+                forms |= {"0041" for _ in [p] if p.startswith("0041")}
+                forms |= {"national" for _ in [p] if re.match(r"\(?0\d\d\)?[ ./-]", p)}
+                if p.isdigit() and len(p) <= 6:
+                    assert re.search(rf"\b(?:tel|phone|call|ext|mobile)\b\.?:?\s*{p}\b", r["text"], re.I), r["text"]
+                    forms.add("extension")
+    assert forms == {"+41", "+33", "0041", "national", "extension"}
+
+
+def test_phone_numbers_leave_the_inserted_names_unchanged(tiny, people_files, monkeypatch):
+    """Phones draw from their own random stream, so the names a seed inserts stay the same."""
+    from example_device import raw_text
+    with_phones = raw_text.raw_records(tiny["db"], *people_files)
+    monkeypatch.setattr(raw_text, "PHONE_RATE", 0.0)
+    without = raw_text.raw_records(tiny["db"], *people_files)
+    assert [[n for n in m if n not in _phones(m)] for m in with_phones[1]] == without[1]
+    assert all(not _phones(m) for m in without[1])
