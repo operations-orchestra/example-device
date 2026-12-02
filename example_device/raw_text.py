@@ -20,13 +20,13 @@ from __future__ import annotations
 import json
 import random
 import shutil
-import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
 import yaml
 
+from aggregator import RecordStore
 from utils import DAY, HOUR
 
 from . import texts
@@ -173,15 +173,14 @@ def _mention(form: str, kind: str, rng: random.Random) -> str:
 
 
 def _entries(db: Path | str) -> tuple[dict[str, str], list[tuple[int, str, int, int, dict]]]:
-    with sqlite3.connect(f"file:{db}?mode=ro", uri=True) as c:
-        meta = dict(c.execute("SELECT key, value FROM meta"))
-        rows = c.execute("SELECT id, source, t_start, known_at, payload FROM entry ORDER BY id").fetchall()
-    out = []
-    for eid, source, t, known, payload in rows:
-        p = json.loads(payload)
-        if "text" in p:
-            out.append((eid, source, t, known, p))
-    return meta, out
+    store = RecordStore.open(db)
+    try:
+        meta = store.meta()
+        rows = store.entries(as_of=store.latest_known_at())
+    finally:
+        store.close()
+    return meta, [(e.id, e.source, e.t_start, e.known_at, e.payload)
+                  for e in sorted(rows, key=lambda e: e.id) if "text" in e.payload]
 
 
 def raw_records(db: Path | str, people: Path | str, overlay: Optional[Path | str] = None,
