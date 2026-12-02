@@ -6,6 +6,7 @@ personal names in the text. Every person comes from a synthetic ``*.example.yaml
 (and its overlay); real directories are refused by name. It writes, under ``out_dir``:
 
   source/raw_text/records.jsonl   one RawRecord per line, in entry order
+  marks.jsonl                     the names inserted in each record, as audit marks (Q20)
   source/shiftlist.example/       a synthetic shift list, in the anonymizer's format, saying who
                                   held each role when: 8-hour shifts and day-long postings (UTC)
 
@@ -31,6 +32,7 @@ from utils import DAY, HOUR
 from . import texts
 
 RECORDS_FILE = "source/raw_text/records.jsonl"
+MARKS_FILE = "marks.jsonl"      # beside planted.json: what was hidden in the data, not part of it
 SHIFTLIST_DIR = "source/shiftlist.example"
 SHIFT_S = 8 * HOUR
 SHIFT_POSTS = ((texts.SHIFT_LEADER, texts.DAQ_SHIFTER), (texts.DCS_SHIFTER, texts.DQM_SHIFTER))
@@ -225,6 +227,11 @@ def write_raw(db: Path | str, out_dir: Path | str, people: Path | str, overlay: 
             shutil.rmtree(old)
     path.parent.mkdir(parents=True)
     path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records), encoding="utf-8")
+    # Q20: the audit's JSONL format, keyed by (source, native_id), so audit.score runs unchanged.
+    (out / MARKS_FILE).write_text("".join(
+        json.dumps({"native_id": r["native_id"], "source": r["source"], "marked": m, "wrongly_replaced": []},
+                   ensure_ascii=False) + "\n" for r, m in zip(records, marks)), encoding="utf-8")
     n_shifts = rota.write(shifts, days)
     return {"records": len(records), "records_path": str(path), "shiftlist": str(shifts),
+            "marks": str(out / MARKS_FILE),
             "shifts": n_shifts, "names": sum(map(len, marks))}

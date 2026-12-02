@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from example_device.raw_text import RECORDS_FILE, SHIFTLIST_DIR, write_raw
+from example_device.raw_text import MARKS_FILE, RECORDS_FILE, SHIFTLIST_DIR, write_raw
 
 PEOPLE = """\
 101: {familyname: Doe, givenname: Jane, emails: [jdoe@example.org], logins: [jdoe]}
@@ -96,7 +96,7 @@ def test_the_shift_list_names_the_author_in_the_role_the_record_gives(tiny, raw)
 
 def test_same_seed_gives_the_same_raw_records(tiny, raw, people_files, tmp_path):
     write_raw(tiny["db"], tmp_path, *people_files)
-    for name in (RECORDS_FILE,):
+    for name in (RECORDS_FILE, MARKS_FILE):
         assert (tmp_path / name).read_bytes() == (raw["out"] / name).read_bytes()
     a = sorted(p.name for p in (raw["out"] / SHIFTLIST_DIR).iterdir())
     assert a == sorted(p.name for p in (tmp_path / SHIFTLIST_DIR).iterdir())
@@ -117,3 +117,50 @@ def test_synth_with_people_writes_the_raw_records(people_files, tmp_path, capsys
                  "--overlay", str(people_files[1])]) == 0
     assert (tmp_path / RECORDS_FILE).is_file() and (tmp_path / SHIFTLIST_DIR).is_dir()
     assert "raw records" in capsys.readouterr().out
+
+
+# --- box 2: the inserted names, written as audit marks in the audit's JSONL format (Q20) ---
+
+def _marks(raw):
+    return [json.loads(l) for l in (raw["out"] / MARKS_FILE).read_text(encoding="utf-8").splitlines()]
+
+
+def test_one_marks_line_per_record_in_the_audit_format(raw):
+    marks = _marks(raw)
+    assert [(m["source"], m["native_id"]) for m in marks] == [(r["source"], r["native_id"]) for r in raw["records"]]
+    assert all(set(m) == {"source", "native_id", "marked", "wrongly_replaced"} for m in marks)
+    assert all(m["wrongly_replaced"] == [] for m in marks)
+    assert sum(len(m["marked"]) for m in marks) == raw["result"]["names"] > 0
+
+
+def test_every_mark_occurs_as_a_whole_word_in_the_raw_text(raw):
+    for m, r in zip(_marks(raw), raw["records"]):
+        for name in m["marked"]:
+            assert re.search(rf"(?<!\w){re.escape(name)}(?!\w)", r["text"]), (name, r["text"])
+
+
+def test_no_name_is_left_unmarked(raw):
+    people = _names()
+    words = {w for p in people.values() for w in (p["givenname"], *p["familyname"].split(), *p["logins"])} - {"van", "der"}
+    words |= {"Mo"}
+    for m, r in zip(_marks(raw), raw["records"]):
+        text = r["text"]
+        for name in sorted(m["marked"], key=len, reverse=True):
+            text = text.replace(name, "")
+        assert not [w for w in words if re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text)], (m, r["text"])
+
+
+def test_the_mix_holds_the_cases_the_audit_must_see(tiny, people_files, tmp_path):
+    """Over a few seeds: off-shift people, typos, e-mails, nicknames, a sentence-initial name."""
+    from example_device.raw_text import raw_records
+    kinds = set()
+    for seed in range(5):
+        records, marks, _, _ = raw_records(tiny["db"], *people_files, seed=seed)
+        for r, m in zip(records, marks):
+            text = r["text"]
+            kinds |= {"email" for n in m if "@" in n} | {"nickname" for n in m if n == "Mo"}
+            kinds |= {"initial" for n in m if f". {n} " in text}
+            kinds |= {"typo" for n in m if "@" not in n and n not in {
+                f for p in _names().values()
+                for f in (f"{p['givenname']} {p['familyname']}", p["givenname"], p["familyname"], *p["logins"], "Mo")}}
+    assert kinds == {"email", "nickname", "initial", "typo"}

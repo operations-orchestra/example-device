@@ -57,6 +57,7 @@ def _synth(args: argparse.Namespace) -> int:
         raw = write_raw(result["db"], args.out, args.people, args.overlay)
         print(f"Wrote {raw['records']} raw records with {raw['names']} invented names to {raw['records_path']}, "
               f"and their synthetic shift list ({raw['shifts']} files) to {raw['shiftlist']}")
+        print(f"Wrote {raw['marks']} (the inserted names, as audit marks; not part of the Record)")
     return 0
 
 
