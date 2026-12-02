@@ -1,6 +1,7 @@
 """Command line for the Operations Orchestra prototype.
 
     orchestra synth [--preset tiny] [--seed 1] [--max-size-mb N] [--out out] [--force]
+                    [--people people.example.yaml [--overlay people.overlay.example.yaml]]
     orchestra info  [--db out/record.db] [--as-of TIME]
     orchestra show  INCIDENT_ID [--as-of TIME]
     orchestra plot  ELEMENT [--from TIME] [--to TIME] [--as-of TIME] [--out FILE]
@@ -23,7 +24,14 @@ from utils import from_iso
 
 def _synth(args: argparse.Namespace) -> int:
     from example_device import SizeBudgetError, generate, preset
+    from example_device.raw_text import check_example, write_raw
 
+    try:
+        for path in filter(None, (args.people, args.overlay)):
+            check_example(path)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     overrides = {}
     if args.seed is not None:
         overrides["seed"] = args.seed
@@ -45,6 +53,11 @@ def _synth(args: argparse.Namespace) -> int:
     for note in result["adjustments"]:
         print(f"  adjusted to fit the size budget: {note}")
     print(f"Wrote {result['planted']} ({result['n_planted']} planted cases; not part of the Record)")
+    if args.people:
+        raw = write_raw(result["db"], args.out, args.people, args.overlay)
+        print(f"Wrote {raw['records']} raw records with {raw['names']} invented names to {raw['records_path']}, "
+              f"and their synthetic shift list ({raw['shifts']} files) to {raw['shiftlist']}")
+        print(f"Wrote {raw['marks']} (the inserted names, as audit marks; not part of the Record)")
     return 0
 
 
@@ -219,6 +232,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--max-size-mb", type=float, help="size budget; never above 100")
     p.add_argument("--out", default="out", help="output directory (default: out)")
     p.add_argument("--force", action="store_true", help="rebuild if the Record already exists")
+    p.add_argument("--people", help="a synthetic *.example.yaml people file: also write raw records "
+                                    "with invented names, for the anonymizer's toy experiment")
+    p.add_argument("--overlay", help="its synthetic *.example.yaml overlay (nicknames)")
     p.set_defaults(func=_synth)
 
     def reader(name: str, help: str) -> argparse.ArgumentParser:
