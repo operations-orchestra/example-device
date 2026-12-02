@@ -10,9 +10,13 @@ matplotlib-base = "*"
 pip = "*"
 pyyaml = "*"
 rapidfuzz = "*"
+spacy = ">=3.7.6,<4"                  # for text-anonymizer
 
 [pypi-dependencies]
 operations-orchestra-example = { path = ".", editable = true }
+text-anonymizer = "==0.1.0"
+# spaCy's small English pipeline, from spaCy's model releases; 3.8.0 is the one for spaCy 3.8.
+en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
 
 [tasks]
 test = "pytest -q"
