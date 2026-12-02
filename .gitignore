@@ -13,3 +13,9 @@ planted.json
 # Real LLM endpoints: kept out of git (start from config/llm.example.yaml). Keys live in ~/.config/orchestra/keys.env.
 config/llm.yaml
 *.swp
+
+# Indico downloads (CMS slides, may be internal): never committed or graphed.
+indico_downloads/
+# OS and editor clutter.
+.DS_Store
+*~
