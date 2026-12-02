@@ -187,7 +187,6 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.48.0-pyhd8ed1ab_0.conda
       - pypi: ./
       - pypi: direct+https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/0f/45/6abb291862d7b52af7c07e68f93c4988381fac95b872e14cc34bced96a75/text_anonymizer-0.1.0-py3-none-any.whl
       linux-aarch64:
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/_openmp_mutex-4.5-20_gnu.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-aarch64/brotli-1.2.1-h52fc18c_1.conda
@@ -343,7 +342,6 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.48.0-pyhd8ed1ab_0.conda
       - pypi: ./
       - pypi: direct+https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/0f/45/6abb291862d7b52af7c07e68f93c4988381fac95b872e14cc34bced96a75/text_anonymizer-0.1.0-py3-none-any.whl
       osx-64:
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/annotated-doc-0.0.7-pyh5ded981_0.conda
@@ -494,7 +492,6 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-64/zstd-1.5.7-hbc1a06c_7.conda
       - pypi: ./
       - pypi: direct+https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/0f/45/6abb291862d7b52af7c07e68f93c4988381fac95b872e14cc34bced96a75/text_anonymizer-0.1.0-py3-none-any.whl
       osx-arm64:
       - conda: https://conda.anaconda.org/conda-forge/noarch/annotated-doc-0.0.7-pyh5ded981_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/annotated-types-0.8.0-pyhd8ed1ab_0.conda
@@ -642,7 +639,6 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/zstd-1.5.7-hf451053_7.conda
       - pypi: ./
       - pypi: direct+https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
-      - pypi: https://files.pythonhosted.org/packages/0f/45/6abb291862d7b52af7c07e68f93c4988381fac95b872e14cc34bced96a75/text_anonymizer-0.1.0-py3-none-any.whl
 packages:
 - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
   build_number: 20
@@ -6978,10 +6974,3 @@ packages:
 - pypi: direct+https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
   name: en-core-web-sm
   version: 3.8.0
-- pypi: https://files.pythonhosted.org/packages/0f/45/6abb291862d7b52af7c07e68f93c4988381fac95b872e14cc34bced96a75/text_anonymizer-0.1.0-py3-none-any.whl
-  name: text-anonymizer
-  version: 0.1.0
-  sha256: 96d2deeda36575427097de671a52bc6ec55709c27f11d73e0da9cfb4ec24a6d0
-  requires_dist:
-  - spacy>=3.7.6,<4.0.0
-  requires_python: '>=3.8,<4.0'
