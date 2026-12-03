@@ -6,7 +6,8 @@ personal names in the text. Every person comes from a synthetic ``*.example.yaml
 (and its overlay); real directories are refused by name. It writes, under ``out_dir``:
 
   source/raw_text/records.jsonl   one RawRecord per line, in entry order
-  marks.jsonl                     the names and phone numbers inserted in each record, as audit marks (Q20)
+  marks.jsonl                     the names and phone numbers inserted in each string of each record
+                                  (its text, then every string in its fields), as audit marks (Q20)
   source/shiftlist.example/       a synthetic shift list, in the anonymizer's format, saying who
                                   held each role when: 8-hour shifts and day-long postings (UTC)
 
@@ -16,7 +17,11 @@ shift when the record is written; some are not, as happens in a real logbook. So
 give a phone number (anonymizer step 17): Swiss and French international numbers, Swiss national
 ones, the ``0041`` prefix, or a short extension after a cue word. Its digits are random, so it is
 nobody's number; it is marked like a name. Phones draw from their own random stream, so a seed
-inserts the same names with or without them. Same Record and seed, same files.
+inserts the same names with or without them. Some records also name people in ``fields``
+(anonymizer step 26): a flat or a nested field value, next to a value with no name. Fields draw
+from a third stream, so the text stays the same with or without them. Every string of a record
+gets a marks line, keyed by its JSON Pointer ``path`` (``/text``, ``/fields/shift/checks/0/by``).
+Same Record and seed, same files.
 """
 from __future__ import annotations
 
@@ -52,6 +57,9 @@ OFF_SHIFT = 0.25            # share of mentions naming someone not on shift
 PHONE_RATE = 0.15           # share of records that give a phone number
 PHONE_SENTENCES = ("Reach me at {p}.", "Call {p} if it trips again.", "On call at {p} tonight.")
 EXTENSION_CUES = ("ext", "tel.", "phone:", "call", "mobile", "Tel")
+FIELD_RATE = 0.2            # share of records that name someone in fields
+STATUSES = ("ok", "bad", "pending", "HB done", "HE to recheck")
+TEXT_PATH = "/text"
 
 
 @dataclass(frozen=True)
@@ -195,6 +203,28 @@ def _phone(rng: random.Random) -> tuple[str, str]:
     return rng.choice(PHONE_SENTENCES).format(p=number), number
 
 
+def _fields(name: str, rng: random.Random) -> tuple[dict, str]:
+    """A ``fields`` value naming ``name``, and the path of the string that holds it."""
+    status = rng.choice(STATUSES)
+    shape = rng.randrange(3)
+    if shape == 0:
+        return {"checked_by": name, "status": status}, "/fields/checked_by"
+    if shape == 1:
+        return {"shift": {"checks": [{"by": name, "status": status}]}}, "/fields/shift/checks/0/by"
+    return {"status": status, "contacts": ["HCAL DOC", name]}, "/fields/contacts/1"
+
+
+def _paths(value: Any, path: str = "/fields") -> list[str]:
+    """The JSON Pointer of every string in ``value``, in the order the anonymizer walks it."""
+    if isinstance(value, str):
+        return [path]
+    if isinstance(value, dict):
+        return [q for k, v in value.items() for q in _paths(v, f"{path}/{k.replace('~', '~0').replace('/', '~1')}")]
+    if isinstance(value, list):
+        return [q for i, v in enumerate(value) for q in _paths(v, f"{path}/{i}")]
+    return []
+
+
 def _entries(db: Path | str) -> tuple[dict[str, str], list[tuple[int, str, int, int, dict]]]:
     store = RecordStore.open(db)
     try:
@@ -207,8 +237,10 @@ def _entries(db: Path | str) -> tuple[dict[str, str], list[tuple[int, str, int, 
 
 
 def raw_records(db: Path | str, people: Path | str, overlay: Optional[Path | str] = None,
-                seed: Optional[int] = None) -> tuple[list[dict[str, Any]], list[list[str]], _Rota, int]:
-    """The raw records (as dicts), the names and phone numbers inserted in each, the rota, and the days it spans."""
+                seed: Optional[int] = None) -> tuple[list[dict[str, Any]], list[dict[str, list[str]]], _Rota, int]:
+    """The raw records (as dicts), the names and phone numbers inserted in each string of each
+    (a dict from path to marks, ``/text`` first, then every field string), the rota, and the
+    days it spans."""
     folk = _people(people, overlay)
     meta, entries = _entries(db)
     from utils import from_iso
@@ -216,6 +248,7 @@ def raw_records(db: Path | str, people: Path | str, overlay: Optional[Path | str
     rota = _Rota(folk, start)
     rng = random.Random(f"{meta['seed'] if seed is None else seed}:names")
     phone_rng = random.Random(f"{meta['seed'] if seed is None else seed}:phones")
+    field_rng = random.Random(f"{meta['seed'] if seed is None else seed}:fields")
     records, marks = [], []
     for eid, source, t, known, payload in entries:
         author = rota.holder(payload["author_role"], known)
@@ -236,10 +269,18 @@ def raw_records(db: Path | str, people: Path | str, overlay: Optional[Path | str
             sentences.append(sentence)
             if number not in marked:
                 marked.append(number)
+        fields: dict = {}
+        record_marks = {TEXT_PATH: marked}
+        if field_rng.random() < FIELD_RATE:
+            pool = off if off and (field_rng.random() < OFF_SHIFT or not on) else list(on.values())
+            if pool:
+                form, kind = _form(field_rng.choice(pool), field_rng)
+                fields, named = _fields(form, field_rng)
+                record_marks |= {p: [form] if p == named else [] for p in _paths(fields)}
         records.append({"source": source, "native_id": str(eid), "t_event": t, "t_recorded": known,
-                        "fields": {}, "text": " ".join([payload["text"], *sentences]),
+                        "fields": fields, "text": " ".join([payload["text"], *sentences]),
                         "author": author_name, "parts": [], "attachments": []})
-        marks.append(marked)
+        marks.append(record_marks)
     last = max([start] + [e[3] for e in entries])
     return records, marks, rota, (last - start) // DAY + 1
 
@@ -256,11 +297,14 @@ def write_raw(db: Path | str, out_dir: Path | str, people: Path | str, overlay: 
     path.parent.mkdir(parents=True)
     path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records), encoding="utf-8")
     # Q20: the audit's JSONL format, keyed by (source, native_id), so audit.score runs unchanged.
+    # One line per string of each record (the text, then every field string), keyed by its path.
     (out / MARKS_FILE).write_text("".join(
-        json.dumps({"native_id": r["native_id"], "source": r["source"], "marked": m, "wrongly_replaced": []},
-                   ensure_ascii=False) + "\n" for r, m in zip(records, marks)), encoding="utf-8")
+        json.dumps({"native_id": r["native_id"], "source": r["source"], "path": p, "marked": m,
+                    "wrongly_replaced": []}, ensure_ascii=False) + "\n"
+        for r, by_path in zip(records, marks) for p, m in by_path.items()), encoding="utf-8")
     n_shifts = rota.write(shifts, days)
-    phones = sum(any(ch.isdigit() for ch in n) and "@" not in n for m in marks for n in m)
+    flat = [n for by_path in marks for m in by_path.values() for n in m]
+    phones = sum(any(ch.isdigit() for ch in n) and "@" not in n for n in flat)
     return {"records": len(records), "records_path": str(path), "shiftlist": str(shifts),
             "marks": str(out / MARKS_FILE),
-            "shifts": n_shifts, "names": sum(map(len, marks)) - phones, "phones": phones}
+            "shifts": n_shifts, "names": len(flat) - phones, "phones": phones}

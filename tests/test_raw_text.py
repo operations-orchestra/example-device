@@ -125,30 +125,51 @@ def _marks(raw):
     return [json.loads(l) for l in (raw["out"] / MARKS_FILE).read_text(encoding="utf-8").splitlines()]
 
 
-def test_one_marks_line_per_record_in_the_audit_format(raw):
+def _strings(value, path="/fields"):
+    """(JSON Pointer, string) for every string value in ``value``, as the audit walks fields."""
+    if isinstance(value, str):
+        yield path, value
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            yield from _strings(v, f"{path}/{k.replace('~', '~0').replace('/', '~1')}")
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            yield from _strings(v, f"{path}/{i}")
+
+
+def _record_strings(r):
+    return [("/text", r["text"]), *_strings(r["fields"])]
+
+
+def test_one_marks_line_per_string_in_the_audit_format(raw):
     marks = _marks(raw)
-    assert [(m["source"], m["native_id"]) for m in marks] == [(r["source"], r["native_id"]) for r in raw["records"]]
-    assert all(set(m) == {"source", "native_id", "marked", "wrongly_replaced"} for m in marks)
+    assert [(m["source"], m["native_id"], m["path"]) for m in marks] == [
+        (r["source"], r["native_id"], p) for r in raw["records"] for p, _ in _record_strings(r)]
+    assert all(set(m) == {"source", "native_id", "path", "marked", "wrongly_replaced"} for m in marks)
     assert all(m["wrongly_replaced"] == [] for m in marks)
     assert sum(len(m["marked"]) for m in marks) == raw["result"]["names"] + raw["result"]["phones"]
     assert raw["result"]["names"] > 0
 
 
-def test_every_mark_occurs_as_a_whole_word_in_the_raw_text(raw):
-    for m, r in zip(_marks(raw), raw["records"]):
+def _by_path(raw):
+    strings = {(r["native_id"], p): s for r in raw["records"] for p, s in _record_strings(r)}
+    return [(m, strings[m["native_id"], m["path"]]) for m in _marks(raw)]
+
+
+def test_every_mark_occurs_as_a_whole_word_in_its_raw_string(raw):
+    for m, text in _by_path(raw):
         for name in m["marked"]:
-            assert re.search(rf"(?<!\w){re.escape(name)}(?!\w)", r["text"]), (name, r["text"])
+            assert re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text), (name, text)
 
 
 def test_no_name_is_left_unmarked(raw):
     people = _names()
     words = {w for p in people.values() for w in (p["givenname"], *p["familyname"].split(), *p["logins"])} - {"van", "der"}
     words |= {"Mo"}
-    for m, r in zip(_marks(raw), raw["records"]):
-        text = r["text"]
+    for m, text in _by_path(raw):
         for name in sorted(m["marked"], key=len, reverse=True):
             text = text.replace(name, "")
-        assert not [w for w in words if re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text)], (m, r["text"])
+        assert not [w for w in words if re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text)], (m, text)
 
 
 def test_the_mix_holds_the_cases_the_audit_must_see(tiny, people_files, tmp_path):
@@ -158,7 +179,7 @@ def test_the_mix_holds_the_cases_the_audit_must_see(tiny, people_files, tmp_path
     for seed in range(5):
         records, marks, _, _ = raw_records(tiny["db"], *people_files, seed=seed)
         for r, m in zip(records, marks):
-            text = r["text"]
+            text, m = r["text"], m["/text"]
             kinds |= {"email" for n in m if "@" in n} | {"nickname" for n in m if n == "Mo"}
             kinds |= {"initial" for n in m if f". {n} " in text}
             kinds |= {"typo" for n in m if "@" not in n and n not in {
@@ -179,9 +200,12 @@ def _phones(marked):
 def test_some_records_hold_phone_numbers_and_each_is_marked(raw):
     marks = _marks(raw)
     phones = [p for m in marks for p in _phones(m["marked"])]
+    assert all(m["path"] == "/text" for m in marks if _phones(m["marked"]))
     assert phones and raw["result"]["phones"] == len(phones)
-    for m, r in zip(marks, raw["records"]):
+    texts = {r["native_id"]: r["text"] for r in raw["records"]}
+    for m in marks:
         for p in _phones(m["marked"]):
+            r = {"text": texts[m["native_id"]]}
             assert PHONE.fullmatch(p), p
             assert re.search(rf"(?<![\w+]){re.escape(p)}(?!\w)", r["text"]), (p, r["text"])
 
@@ -193,7 +217,7 @@ def test_the_phone_mix_holds_every_form_the_pattern_must_see(tiny, people_files)
     for seed in range(5):
         records, marks, _, _ = raw_records(tiny["db"], *people_files, seed=seed)
         for r, m in zip(records, marks):
-            for p in _phones(m):
+            for p in _phones(m["/text"]):
                 forms |= {"+41" for _ in [p] if p.startswith("+41")} | {"+33" for _ in [p] if p.startswith("+33")}
                 forms |= {"0041" for _ in [p] if p.startswith("0041")}
                 forms |= {"national" for _ in [p] if re.match(r"\(?0\d\d\)?[ ./-]", p)}
@@ -209,5 +233,42 @@ def test_phone_numbers_leave_the_inserted_names_unchanged(tiny, people_files, mo
     with_phones = raw_text.raw_records(tiny["db"], *people_files)
     monkeypatch.setattr(raw_text, "PHONE_RATE", 0.0)
     without = raw_text.raw_records(tiny["db"], *people_files)
-    assert [[n for n in m if n not in _phones(m)] for m in with_phones[1]] == without[1]
-    assert all(not _phones(m) for m in without[1])
+    assert [{k: [n for n in v if n not in _phones(v)] for k, v in m.items()} for m in with_phones[1]] == without[1]
+    assert all(not _phones(v) for m in without[1] for v in m.values())
+
+
+# --- anonymizer step 26, box 2: names in field values, written as marks with their path ---
+
+def test_some_records_give_names_in_fields_some_nested(raw):
+    with_fields = [r for r in raw["records"] if r["fields"]]
+    assert 0 < len(with_fields) < len(raw["records"])
+    marked = {(m["native_id"], m["path"]) for m in _marks(raw) if m["path"] != "/text" and m["marked"]}
+    assert marked and any(p.count("/") > 2 for _, p in marked)          # a nested field
+    assert any(not m["marked"] for m in _marks(raw) if m["path"] != "/text")   # a field with no name
+
+
+def test_field_values_name_people_the_ways_people_write_them(tiny, people_files):
+    """Over a few seeds: full, given and family names, logins and nicknames as field values."""
+    from example_device.raw_text import raw_records
+    people = _names()
+    seen = set()
+    for seed in range(15):
+        _, marks, _, _ = raw_records(tiny["db"], *people_files, seed=seed)
+        names = {n for m in marks for p, v in m.items() if p != "/text" for n in v}
+        for p in people.values():
+            seen |= {"full" for n in names if n == f"{p['givenname']} {p['familyname']}"}
+            seen |= {"given" for n in names if n == p["givenname"]} | {"family" for n in names if n == p["familyname"]}
+            seen |= {"login" for n in names if n in p["logins"]}
+        seen |= {"nickname" for n in names if n == "Mo"}
+    assert seen == {"full", "given", "family", "login", "nickname"}
+
+
+def test_names_in_fields_leave_the_names_in_the_text_unchanged(tiny, people_files, monkeypatch):
+    """Fields draw from their own random stream, so the text a seed writes stays the same."""
+    from example_device import raw_text
+    with_fields = raw_text.raw_records(tiny["db"], *people_files)
+    monkeypatch.setattr(raw_text, "FIELD_RATE", 0.0)
+    without = raw_text.raw_records(tiny["db"], *people_files)
+    assert [r["text"] for r in with_fields[0]] == [r["text"] for r in without[0]]
+    assert [m["/text"] for m in with_fields[1]] == [m["/text"] for m in without[1]]
+    assert all(r["fields"] == {} for r in without[0]) and all(list(m) == ["/text"] for m in without[1])
