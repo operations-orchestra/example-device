@@ -11,11 +11,19 @@ pip = "*"
 pyyaml = "*"
 rapidfuzz = "*"
 spacy = ">=3.7.6,<4"                  # Pass 2 (anonymizer.model.SpacyModel)
+pytorch-cpu = ">=2"                   # en_core_web_trf, the default Pass 2 pipeline (Q53); CPU only
+# conda-forge's srsly >=2.5.3 drops the msgpack_encoders decorator that spacy-curated-transformers
+# 0.x (required by en_core_web_trf 3.8.0) uses at import; this holds spaCy at 3.8.11, which
+# imports click without depending on it (typer no longer pulls it in).
+srsly = "<2.5.3"
+click = "*"
 
 [pypi-dependencies]
 operations-orchestra-example = { path = ".", editable = true }
 # spaCy's small English pipeline, from spaCy's model releases; 3.8.0 is the one for spaCy 3.8.
 en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
+# The transformer pipeline, the default since step 21 (Q53); it pulls spacy-curated-transformers.
+en-core-web-trf = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_trf-3.8.0/en_core_web_trf-3.8.0-py3-none-any.whl" }
 
 [tasks]
 test = "pytest -q"
