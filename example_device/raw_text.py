@@ -34,7 +34,7 @@ from typing import Any, Optional
 
 import yaml
 
-from aggregator import RecordStore
+from record import RecordStore
 from utils import DAY, HOUR
 
 from . import texts

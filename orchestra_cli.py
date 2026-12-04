@@ -62,7 +62,7 @@ def _synth(args: argparse.Namespace) -> int:
 
 
 def _open(args: argparse.Namespace):
-    from aggregator import RecordStore
+    from record import RecordStore
 
     return RecordStore.open(args.db)
 

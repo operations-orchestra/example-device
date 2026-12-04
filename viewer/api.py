@@ -15,7 +15,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from aggregator import TABLES, RecordStore, StoredEntry
+from record import TABLES, RecordStore, StoredEntry
 from utils import to_iso
 from aggregator.view import scope
 
@@ -478,7 +478,7 @@ SOURCE_SPOTS = {
     "direct_link": ("example_device/generator.py", "def downtime("),
     "indirect_link": ("example_device/generator.py", "def conclude("),
     "incident": ("example_device/generator.py", "def configure_failure("),
-    "write": ("aggregator/store.py", "def add_entry("),
+    "write": ("record/store.py", "def add_entry("),
 }
 
 
@@ -504,9 +504,12 @@ def _link_example(store: RecordStore, as_of: int, entry_type: str, link_type: st
 
 # The parts of the design that are interfaces only, in the order data flows through them.
 INTERFACE_FILES = [
+    ("Raw records", "feed", "record/raw.py"),
     ("Source adapters", "feed", "adapters/base.py"),
     ("Control-system archive adapter", "feed", "adapters/control_archive.py"),
     ("Anonymizer", "feed", "anonymizer/__init__.py"),
+    ("Anonymized record", "feed", "record/anonymized.py"),
+    ("Entry describers", "feed", "record/describers.py"),
     ("Summarizer", "feed", "summarizer/__init__.py"),
     ("Sparsifier", "feed", "sparsifier/__init__.py"),
     ("Direct-link builder", "aggregator", "aggregator/linker.py"),

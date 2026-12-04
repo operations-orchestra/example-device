@@ -1,8 +1,7 @@
 """Layer 2: the Record keeps its promises."""
 import pytest
 
-from aggregator import RecordStore
-from utils import Entry
+from record import Entry, RecordStore
 
 
 def _entry(**kw):

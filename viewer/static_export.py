@@ -20,7 +20,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from aggregator import RecordStore
+from record import RecordStore
 
 from .api import _e
 from .server import STATIC, handle_api

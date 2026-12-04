@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from adapters.control_archive import ControlArchive
-from aggregator import RecordStore
+from record import RecordStore
 from example_device import SizeBudgetError, generate, preset
 from example_device.config import FIRST_FILL_NUMBER, FIRST_RUN_NUMBER
 from utils import from_iso

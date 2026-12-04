@@ -59,6 +59,7 @@ side by side, as siblings of this one:
 ```
 operations-orchestra/
 ├── example-device/    this repository: the synthetic device, adapters, viewer, CLI, tests, docs
+├── record/
 ├── utils/
 ├── aggregator/
 ├── anonymizer/
@@ -69,16 +70,17 @@ operations-orchestra/
 
 | Repository | Package | What it is | State |
 |---|---|---|---|
-| [utils](https://github.com/operations-orchestra/utils) | `utils` | the shared entry definition and time helpers | runs |
-| [aggregator](https://github.com/operations-orchestra/aggregator) | `aggregator` | the Operations Record (SQLite), its write and read APIs, viewing tools ([README](https://github.com/operations-orchestra/aggregator/blob/prototype/synthetic-record/aggregator/README.md)); `aggregator/linker.py`, the direct-link builder, is an interface only | runs |
+| [record](https://github.com/operations-orchestra/record) | `record` | the shared data shapes (`RawRecord`, `SourceAdapter`, `Entry`, `Anonymized`, the describer registry) and the Operations Record store (SQLite), its write and read APIs | runs |
+| [utils](https://github.com/operations-orchestra/utils) | `utils` | time helpers, the local model client, test stubs | runs |
+| [aggregator](https://github.com/operations-orchestra/aggregator) | `aggregator` | viewing tools for the Record ([README](https://github.com/operations-orchestra/aggregator/blob/main/aggregator/README.md)); `aggregator/linker.py`, the direct-link builder, is an interface only | runs |
 | [orchestrator](https://github.com/operations-orchestra/orchestrator) | `orchestrator` | the agent's six read-only tools, its confidence, the scripted brain, and an LLM brain | runs; the LLM brain has not yet been tried on a real endpoint |
 | [anonymizer](https://github.com/operations-orchestra/anonymizer), [summarizer](https://github.com/operations-orchestra/summarizer), [sparsifier](https://github.com/operations-orchestra/sparsifier) | `anonymizer`, `summarizer`, `sparsifier` | the rest of the feed | interfaces only |
 | example-device (this one) | `example_device` | the seeded generator for the synthetic device and its simulated source archives | runs |
-| | `adapters` | reads a source on demand; two so far, for the simulated control-system and data-quality archives; `adapters/base.py` is the interface | runs |
+| | `adapters` | reads a source on demand; two so far, for the simulated control-system and data-quality archives; the interface is `record.SourceAdapter`, and `adapters/base.py` holds the adapters still to write | runs |
 | | `viewer` | the Record browser, and its single-file export | runs |
 
 This repository finds the others through `PYTHONPATH`: `pixi.toml` sets it for every
-`pixi run`, and `pyproject.toml` sets pytest's `pythonpath`, both pointing at `../utils`,
+`pixi run`, and `pyproject.toml` sets pytest's `pythonpath`, both pointing at `../record`, `../utils`,
 `../aggregator` and the rest. A test (`tests/test_boundaries.py`) keeps the packages'
 imports separate, wherever each one lives.
 
@@ -102,7 +104,7 @@ Without pixi: `pip install -e '.[plot,dev]'` on Python 3.10 or later, which inst
 repository's packages; put the sibling repositories on the path yourself:
 
 ```bash
-export PYTHONPATH=$(for r in utils aggregator anonymizer summarizer sparsifier orchestrator; do printf '%s:' "$PWD/../$r"; done)
+export PYTHONPATH=$(for r in record utils aggregator anonymizer summarizer sparsifier orchestrator; do printf '%s:' "$PWD/../$r"; done)
 ```
 
 ## The Record browser

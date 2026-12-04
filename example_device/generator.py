@@ -20,8 +20,8 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any, Optional
 
-from aggregator import RecordStore
-from utils import DAY, HOUR, MINUTE, Entry, to_iso
+from record import Entry, RecordStore
+from utils import DAY, HOUR, MINUTE, to_iso
 
 from . import quality, readings, texts
 from .config import HARD_CAP_MB, LUMISECTION_S, DeviceConfig

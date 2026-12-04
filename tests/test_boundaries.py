@@ -15,18 +15,24 @@ def _folder(package: str) -> Path:
     if spec is None or not spec.submodule_search_locations:
         return ROOT / package
     return Path(next(iter(spec.submodule_search_locations)))
+
+
+# record holds the shared shapes and the store and sits below everything (summarizer-text step 1,
+# Q22): every package may import it, it imports none of ours, and the feed no longer reaches into
+# example-device's adapters for RawRecord.
 ALLOWED = {
+    "record": set(),
     "utils": set(),
-    "adapters": {"utils"},
-    "anonymizer": {"utils", "adapters"},
-    "summarizer": {"utils", "adapters", "anonymizer"},
-    "sparsifier": {"utils"},
-    "aggregator": {"utils"},
-    "example_device": {"utils", "aggregator"},
-    "orchestrator": {"utils", "aggregator", "adapters", "orchestrator"},
-    "viewer": {"utils", "aggregator", "orchestrator", "adapters"},
+    "adapters": {"record", "utils"},
+    "anonymizer": {"record", "utils"},
+    "summarizer": {"record", "utils", "anonymizer"},
+    "sparsifier": {"record", "utils"},
+    "aggregator": {"record", "utils"},
+    "example_device": {"record", "utils", "aggregator"},
+    "orchestrator": {"record", "utils", "aggregator", "adapters", "orchestrator"},
+    "viewer": {"record", "utils", "aggregator", "orchestrator", "adapters"},
 }
-OURS = set(ALLOWED) | {"anonymizer", "sparsifier", "summarizer", "adapters"}
+OURS = set(ALLOWED)
 
 
 def _imports(path: Path) -> set[str]:
@@ -49,8 +55,8 @@ def test_package_only_imports_what_it_may(package):
         assert not extra, f"{path} imports {sorted(extra)}"
 
 
-def test_sql_lives_only_in_the_aggregator():
-    for package in OURS - {"aggregator"}:
+def test_sql_lives_only_in_record():
+    for package in OURS - {"record"}:
         for path in _folder(package).rglob("*.py") if _folder(package).exists() else []:
             assert "sqlite3" not in _all_imports(path), f"{path} imports sqlite3"
 
