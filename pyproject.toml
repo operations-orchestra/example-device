@@ -27,4 +27,4 @@ viewer = ["static/*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # The Orchestra components live in sibling repos of this one (../aggregator etc.).
-pythonpath = ["../utils", "../aggregator", "../anonymizer", "../summarizer", "../sparsifier", "../orchestrator"]
+pythonpath = ["../record", "../utils", "../aggregator", "../anonymizer", "../summarizer", "../sparsifier", "../orchestrator"]

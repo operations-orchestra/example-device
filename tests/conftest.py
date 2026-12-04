@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from aggregator import RecordStore
+from record import RecordStore
 from example_device import generate, preset
 
 

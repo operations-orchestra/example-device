@@ -136,6 +136,8 @@ def test_service_serves_the_page_and_leaves_the_record_untouched(tiny):
         assert len(incidents["incidents"]) == 5
         code = urllib.request.urlopen(base + "/source/example_device/generator.py").read().decode()
         assert 'id="L1"' in code and "def generate(" in code
+        store_code = urllib.request.urlopen(base + "/source/record/store.py").read().decode()
+        assert "def add_entry(" in store_code                    # the store lives in record now
         for bad in ("/api/incidents", "/../pyproject.toml", "/%2e%2e/%2e%2e/pyproject.toml", "/nope.js",
                     "/source/pyproject.toml", "/source/../pyproject.toml", "/source/tests/conftest.py",
                     "/source/example_device/../../README.md"):
@@ -292,6 +294,9 @@ def test_interfaces_page_is_read_from_the_skeletons(call, end):
     _, body = call("interfaces", as_of=end)
     titles = [i["title"] for i in body["interfaces"]]
     assert {"Source adapters", "Anonymizer", "Summarizer", "Sparsifier", "Query tools", "Diagnosis agent"} <= set(titles)
+    # the shared shapes moved to the record repository (summarizer-text step 1)
+    files = {i["file"] for i in body["interfaces"]}
+    assert {"record/raw.py", "record/anonymized.py", "record/describers.py"} <= files
     for i in body["interfaces"]:
         assert i["role"] and i["items"], i["title"]
         if i["status"] == "skeleton":                # every method of an unbuilt part refuses to run

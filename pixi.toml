@@ -28,10 +28,11 @@ en-core-web-trf = { url = "https://github.com/explosion/spacy-models/releases/do
 [tasks]
 test = "pytest -q"
 test-anon = "pytest ../anonymizer/tests"
-# The summarizer-text gate (dev-log/summarizer/dev-plan-text.md). ../summarizer/tests joins when it exists (step 2).
-test-summarizer = "pytest ../utils/tests"
+# The summarizer-text gate (dev-log/summarizer/dev-plan-text.md): utils and record (step 1).
+# ../summarizer/tests joins when it exists (step 2).
+test-summarizer = "pytest ../utils/tests ../record/tests"
 synth = "orchestra synth"
 
 # The Orchestra components live in sibling repos of this one (../aggregator etc.).
 [activation.env]
-PYTHONPATH = "$PIXI_PROJECT_ROOT/../utils:$PIXI_PROJECT_ROOT/../aggregator:$PIXI_PROJECT_ROOT/../anonymizer:$PIXI_PROJECT_ROOT/../summarizer:$PIXI_PROJECT_ROOT/../sparsifier:$PIXI_PROJECT_ROOT/../orchestrator"
+PYTHONPATH = "$PIXI_PROJECT_ROOT/../record:$PIXI_PROJECT_ROOT/../utils:$PIXI_PROJECT_ROOT/../aggregator:$PIXI_PROJECT_ROOT/../anonymizer:$PIXI_PROJECT_ROOT/../summarizer:$PIXI_PROJECT_ROOT/../sparsifier:$PIXI_PROJECT_ROOT/../orchestrator"

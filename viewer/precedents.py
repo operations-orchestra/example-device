@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any, Optional
 
-from aggregator import RecordStore, StoredEntry
+from record import RecordStore, StoredEntry
 
 from orchestrator.recall import symptom_kind  # noqa: E402  (one definition, shared with the agent)
 

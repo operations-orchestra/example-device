@@ -14,7 +14,7 @@ from urllib.parse import parse_qsl, urlparse
 
 from adapters.control_archive import ControlArchive
 from adapters.dqm_archive import DqmArchive
-from aggregator import RecordStore
+from record import RecordStore
 
 import html
 
@@ -42,7 +42,7 @@ def handle_api(db_path: Path, planted: Optional[Path], route: str, query: dict[s
         store.close()
 
 
-SOURCE_DIRS = ("example_device", "aggregator", "utils", "viewer", "adapters", "anonymizer", "summarizer", "sparsifier", "orchestrator")
+SOURCE_DIRS = ("example_device", "record", "aggregator", "utils", "viewer", "adapters", "anonymizer", "summarizer", "sparsifier", "orchestrator")
 
 
 def source_page(rel: str) -> Optional[bytes]:

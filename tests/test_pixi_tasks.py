@@ -23,6 +23,16 @@ def test_test_summarizer_runs_the_utils_tests():
     assert "../utils/tests" in _paths("test-summarizer")
 
 
+def test_test_summarizer_runs_the_record_tests():
+    # summarizer-text step 1: the record repository's tests, the store's among them, join the gate
+    assert "../record/tests" in _paths("test-summarizer")
+
+
+def test_the_store_tests_live_in_record():
+    assert not (ROOT / "tests/test_store.py").exists()
+    assert (ROOT / "../record/tests/test_store.py").is_file()
+
+
 def test_every_path_a_test_task_names_exists():
     for task in ("test-anon", "test-summarizer"):
         for p in _paths(task):

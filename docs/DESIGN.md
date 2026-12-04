@@ -45,7 +45,7 @@ reason the GUI comes before the agent.
 | Word | Meaning |
 |---|---|
 | **Record** | The linked database. One SQLite file, `out/record.db`. |
-| **Entry** | One row of the Record: a reading summary, an event, a logbook note, a flag. All entries share one envelope (`utils/entry.py`). |
+| **Entry** | One row of the Record: a reading summary, an event, a logbook note, a flag. All entries share one envelope (`record/entry.py`). |
 | **Element** | A part of the device an entry is about: a readout box, a channel, a supply, a FED, a subdetector. |
 | **Event time** | When the thing happened or held (`t_start`, `t_end`). |
 | **Known-at** | When the Record learned of it (`known_at`). A logbook note is known minutes after the event; a root cause may be known weeks later. |
@@ -101,7 +101,7 @@ SQL appears only in `aggregator/`. Everything else calls typed Python methods on
 
 ## 4. What is built
 
-### 4.1 The entry envelope (`utils/entry.py`)
+### 4.1 The entry envelope (`record/entry.py`)
 
 `source`, `record_class` (MS machine state, QA quality, HI human interpretation), `kind`,
 `type`, `element`, `t_start`, `t_end`, `known_at`, `payload` (free-form), `raw_ref`
@@ -116,7 +116,7 @@ SQL appears only in `aggregator/`. Everything else calls typed Python methods on
 | `report` | a statement about an interval, by a person or procedure | logbook note, certification flag |
 | `feature` | a summary of bulk data over a window | 15-minute voltage mean, min, max, slope |
 
-### 4.2 The Record (`aggregator/schema.sql`, `aggregator/store.py`)
+### 4.2 The Record (`record/schema.sql`, `record/store.py`)
 
 Eight tables: `element`, `element_relation` (service-side links such as "box powered by
 supply"), `entry`, `link`, `incident`, `incident_entry`, `query_log`, `meta`.
@@ -282,8 +282,8 @@ found before its fix was recorded.
 ### 6.3 Interfaces of the unbuilt parts (written 17 November 2026)
 
 Each unbuilt part exists as code that fixes its interface, with every method raising
-`NotImplementedError`: `adapters/base.py` (the `SourceAdapter` contract, `RawRecord`, and five
-adapters to write), `anonymizer/`, `summarizer/`, `sparsifier/`, `aggregator/linker.py`
+`NotImplementedError`: `adapters/base.py` (five adapters to write, against the `SourceAdapter`
+contract and `RawRecord` in `record/raw.py`), `anonymizer/`, `summarizer/`, `sparsifier/`, `aggregator/linker.py`
 (direct links), `orchestrator/tools.py` and `orchestrator/agent.py`. Each module also declares
 `STATUS`, `ROLE` and an `EXAMPLE` of what it takes and gives. The GUI page "Interfaces of
 unbuilt parts" is read from these files, and a test checks that every method of a skeleton
@@ -385,8 +385,8 @@ pixi run orchestra info
 pixi run orchestra show 3 --as-of 2040-03-02T12:06
 ```
 
-Read in this order: this document, `utils/entry.py`, `aggregator/schema.sql`,
-`aggregator/store.py` (read API at the bottom half), `example_device/plan.py`, then
+Read in this order: this document, `record/entry.py`, `record/schema.sql`,
+`record/store.py` (read API at the bottom half), `example_device/plan.py`, then
 `example_device/generator.py`.
 
 Start by running `orchestra view` and reading the pages in their numbered order. The next
